@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pesca Pixel 2D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    /* Tipografía retro y renderizado pixelado nítido */
+    body {
+      font-family: 'Press Start 2P', monospace;
+      image-rendering: pixelated;
+      touch-action: manipulation;
+    }
+
+    canvas {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .pixel-panel {
+      border: 4px solid #1e293b;
+      box-shadow:
+        inset -4px -4px 0px rgba(0, 0, 0, 0.22),
+        inset 4px 4px 0px rgba(255, 255, 255, 0.25),
+        0 6px 0px #0f172a;
+    }
+
+    .pixel-btn {
+      border: 3px solid #0f172a;
+      box-shadow:
+        inset -3px -3px 0px rgba(0, 0, 0, 0.28),
+        inset 3px 3px 0px rgba(255, 255, 255, 0.35),
+        0 4px 0px #0f172a;
+      transition: transform 0.08s ease;
+    }
+
+    .pixel-btn:active,
+    .pixel-btn.is-active {
+      transform: translateY(3px);
+      box-shadow:
+        inset -2px -2px 0px rgba(0, 0, 0, 0.28),
+        0 1px 0px #0f172a;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75) translateY(10px); opacity: 0; }
+      75% { transform: scale(1.04) translateY(-2px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .animate-pop {
+      animation: popIn 0.22s steps(5) forwards;
+    }
+  </style>
+</head>
+<body class="bg-sky-950 text-slate-100 min-h-screen flex flex-col items-center justify-between p-2 sm:p-4 overflow-x-hidden select-none">
+
+  <!-- Barra superior HUD -->
+  <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 mb-2">
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div class="bg-amber-400 text-slate-950 px-3 py-2 rounded-lg pixel-panel text-xs sm:text-sm">
+        PESCA PIXEL
+      </div>
+      <div class="bg-slate-900 px-3 py-2 rounded-lg pixel-panel text-[10px] sm:text-xs flex items-center gap-2">
+        <span class="text-amber-300">MONEDAS:</span>
+        <span id="hud-coins" class="text-emerald-300">0</span>
+      </div>
+      <div class="bg-slate-900 px-3 py-2 rounded-lg pixel-panel text-[10px] sm:text-xs flex items-center gap-2">
+        <span class="text-sky-300">CAPTURAS:</span>
+        <span id="hud-catches" class="text-white">0</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-toggle-dex" class="pixel-btn bg-indigo-500 hover:bg-indigo-400 text-white px-3 py-2 rounded-lg text-[10px] sm:text-xs cursor-pointer">
+        ALMANAQUE <span id="hud-dex">0/50</span>
+      </button>
+      <button id="btn-toggle-sound" class="pixel-btn bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-[10px] sm:text-xs cursor-pointer">
+        SFX: ON
+      </button>
+    </div>
+  </header>
+
+  <!-- Escenario Principal -->
+  <main class="relative w-full max-w-5xl flex-1 min-h-[380px] sm:min-h-[480px] rounded-xl overflow-hidden pixel-panel bg-sky-400">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Estado / Notificación flotante superior -->
+    <div id="status-banner" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-slate-900/90 border-2 border-amber-300 text-amber-200 px-4 py-2 rounded-lg text-[10px] sm:text-xs text-center max-w-[92%] shadow-lg">
+      Usa [A] y [D] para mover el barco. Pulsa [S] para lanzar la caña.
+    </div>
+
+    <!-- Tarjeta emergente de pez atrapado -->
+    <div id="catch-modal" class="hidden absolute inset-0 bg-sky-950/55 flex items-center justify-center p-4 z-20">
+      <div id="catch-card" class="animate-pop bg-slate-900 border-4 border-amber-300 rounded-xl p-5 max-w-sm w-full text-center shadow-2xl">
+        <div id="catch-rarity" class="inline-block px-3 py-1 rounded text-[10px] mb-3 uppercase">COMÚN</div>
+        <div class="flex justify-center mb-3">
+          <canvas id="catch-sprite-canvas" width="128" height="80" class="w-36 h-24 bg-sky-950/90 rounded-lg border-2 border-slate-700"></canvas>
+        </div>
+        <h2 id="catch-name" class="text-sm sm:text-base text-white mb-2">Sardina</h2>
+        <p id="catch-desc" class="text-[10px] text-slate-300 leading-relaxed mb-3">Pequeña y brillante.</p>
+        <div class="flex justify-center gap-4 text-[10px] mb-4">
+          <span class="text-amber-300">VALOR: +<span id="catch-value">10</span></span>
+          <span id="catch-new-badge" class="hidden text-emerald-300">¡NUEVO!</span>
+        </div>
+        <button id="btn-close-catch" class="pixel-btn bg-amber-400 hover:bg-amber-300 text-slate-950 px-5 py-2.5 rounded-lg text-xs cursor-pointer">
+          SEGUIR PESCANDO
+        </button>
+      </div>
+    </div>
+
+    <!-- Almanaque / Enciclopedia con CAPTURAS y 5 pestañas de rareza a la derecha -->
+    <div id="dex-drawer" class="hidden absolute inset-0 bg-slate-950/92 p-3 sm:p-5 z-30 flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-slate-800">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="bg-slate-900 border-2 border-sky-400 rounded-lg px-3 py-1.5 text-[10px] sm:text-xs text-sky-300">
+            CAPTURAS: <span id="dex-catches" class="text-white">0</span>
+          </div>
+          <!-- 5 pestañas de rareza a la derecha de CAPTURAS -->
+          <div id="dex-tabs" class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Rarezas del almanaque">
+            <button type="button" data-rarity="Común" class="dex-tab pixel-btn px-2.5 py-1.5 rounded text-[9px] sm:text-[10px] cursor-pointer">Común</button>
+            <button type="button" data-rarity="No común" class="dex-tab pixel-btn px-2.5 py-1.5 rounded text-[9px] sm:text-[10px] cursor-pointer">No común</button>
+            <button type="button" data-rarity="Raro" class="dex-tab pixel-btn px-2.5 py-1.5 rounded text-[9px] sm:text-[10px] cursor-pointer">Raro</button>
+            <button type="button" data-rarity="Épico" class="dex-tab pixel-btn px-2.5 py-1.5 rounded text-[9px] sm:text-[10px] cursor-pointer">Épico</button>
+            <button type="button" data-rarity="Legendario" class="dex-tab pixel-btn px-2.5 py-1.5 rounded text-[9px] sm:text-[10px] cursor-pointer">Legendario</button>
+          </div>
+        </div>
+        <button id="btn-close-dex" class="pixel-btn bg-rose-500 hover:bg-rose-400 text-white px-3 py-1.5 rounded-lg text-[10px] cursor-pointer">
+          CERRAR
+        </button>
+      </div>
+      <div id="dex-rarity-info" class="flex flex-wrap items-center justify-between gap-2 mb-3 text-[9px] sm:text-[10px] text-slate-300 bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-2"></div>
+      <div id="dex-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 overflow-y-auto pr-1 flex-1"></div>
+    </div>
+  </main>
+
+  <!-- Controles en pantalla + Registro rápido -->
+  <footer class="w-full max-w-5xl mt-3 flex flex-col gap-2.5">
+    <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+      <button id="ctrl-a" class="pixel-btn bg-slate-800 hover:bg-slate-700 text-sky-300 px-4 py-2.5 rounded-lg text-[10px] sm:text-xs cursor-pointer">
+        [A] IZQUIERDA
+      </button>
+      <button id="ctrl-d" class="pixel-btn bg-slate-800 hover:bg-slate-700 text-sky-300 px-4 py-2.5 rounded-lg text-[10px] sm:text-xs cursor-pointer">
+        [D] DERECHA
+      </button>
+      <button id="ctrl-s" class="pixel-btn bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-lg text-[10px] sm:text-xs cursor-pointer">
+        [S] TIRAR CAÑA
+      </button>
+      <button id="ctrl-m" class="pixel-btn bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2.5 rounded-lg text-[10px] sm:text-xs cursor-pointer">
+        [M] RECOGER
+      </button>
+    </div>
+
+    <!-- Historial reciente -->
+    <div class="bg-slate-900 rounded-lg pixel-panel px-3 py-2 flex items-center justify-between gap-2 text-[9px] sm:text-[10px] text-slate-300 overflow-x-auto">
+      <span class="text-amber-300 shrink-0">ÚLTIMAS CAPTURAS:</span>
+      <div id="catch-log" class="flex items-center gap-2 whitespace-nowrap">
+        <span class="text-slate-500">Aún no has pescado nada.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. AUDIO RETRO SUAVE (Web Audio API, sin pitidos agudos ni archivos externos)
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!enabled) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function tone(freq, duration, type = 'triangle', volume = 0.055, delay = 0, endFreq = null) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        toggle() {
+          enabled = !enabled;
+          return enabled;
+        },
+        cast() {
+          tone(360, 0.16, 'triangle', 0.05, 0, 175);
+        },
+        splash() {
+          tone(145, 0.22, 'sine', 0.08, 0, 58);
+          tone(220, 0.12, 'triangle', 0.035, 0.04, 95);
+        },
+        bubble() {
+          tone(320 + Math.random() * 140, 0.09, 'sine', 0.035, 0, 490);
+        },
+        biteAlert() {
+          tone(440, 0.11, 'triangle', 0.06, 0);
+          tone(587.33, 0.14, 'triangle', 0.06, 0.1);
+        },
+        reelEmpty() {
+          tone(260, 0.15, 'triangle', 0.05, 0, 140);
+        },
+        catchFanfare(rarity) {
+          const notes =
+            rarity === 'Legendario'
+              ? [392.0, 493.88, 587.33, 783.99]
+              : rarity === 'Épico'
+              ? [392.0, 493.88, 587.33, 659.25]
+              : rarity === 'Raro'
+              ? [349.23, 440.0, 523.25, 659.25]
+              : [329.63, 392.0, 523.25];
+          notes.forEach((n, idx) => {
+            tone(n, 0.17, 'triangle', 0.06, idx * 0.1);
+          });
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. PALETA PIXEL ART Y 50 ESPECIES CON SKINS INDIVIDUALES (GRILLA 20x12)
+    // =========================================================================
+    const PALETTE = {
+      '.': null,
+      'K': '#0f172a', // contorno oscuro
+      'W': '#f8fafc', // blanco / vientre
+      'S': '#cbd5e1', // plata
+      'L': '#94a3b8', // gris claro
+      'D': '#475569', // gris pizarra
+      'B': '#38bdf8', // celeste
+      'N': '#1d4ed8', // azul profundo
+      'Y': '#facc15', // amarillo
+      'C': '#fef08a', // crema luminoso
+      'O': '#fb923c', // naranja
+      'R': '#ef4444', // rojo
+      'P': '#e879f9', // magenta
+      'M': '#9333ea', // morado
+      'G': '#4ade80', // verde
+      'T': '#14b8a6', // turquesa
+      'H': '#78350f', // marrón morsa
+      'J': '#a16207', // bronce/cuerno
+      'F': '#f472b6', // coral rosado
+      'I': '#67e8f9'  // brillo bioluminiscente
+    };
+
+    // Pesos solicitados (normalizados sobre 171 al tirar)
+    const RARITY_CONFIG = [
+      { name: 'Común', weight: 50, baseValue: 10, biteWindow: 3.5, bubbleColor: '#bae6fd' },
+      { name: 'No común', weight: 45, baseValue: 28, biteWindow: 3.0, bubbleColor: '#86efac' },
+      { name: 'Raro', weight: 40, baseValue: 65, biteWindow: 2.5, bubbleColor: '#7dd3fc' },
+      { name: 'Épico', weight: 35, baseValue: 160, biteWindow: 2.0, bubbleColor: '#e9d5ff' },
+      { name: 'Legendario', weight: 1, baseValue: 650, biteWindow: 1.6, bubbleColor: '#facc15' }
+    ];
+
+    const RARITY_WEIGHT_SUM = RARITY_CONFIG.reduce((sum, r) => sum + r.weight, 0); // 171
+
+    // Construye una grilla 20x12 con contorno automático 'K' para mayor nitidez
+    function makeSprite(rows) {
+      const h = rows.length;
+      const w = rows[0].length;
+      const grid = rows.map((r) => r.split(''));
+      const out = rows.map((r) => r.split(''));
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (grid[y][x] !== '.') continue;
+          let touchesBody = false;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const ny = y + dy;
+              const nx = x + dx;
+              if (ny >= 0 && ny < h && nx >= 0 && nx < w) {
+                const ch = grid[ny][nx];
+                if (ch !== '.' && ch !== 'K') {
+                  touchesBody = true;
+                }
+              }
+            }
+          }
+          if (touchesBody) out[y][x] = 'K';
+        }
+      }
+      return out.map((r) => r.join(''));
+    }
+
+    // 50 especies (10 por rareza) con skins/siluetas propias
+    const RAW_SPECIES = [
+      // ---------------- COMÚN (10) ----------------
+      {
+        name: 'Sardina', rarity: 'Común', value: 10, desc: 'Pequeña, ágil y de reflejos plateados.',
+        sprite: makeSprite([
+          '....................',
+          '.......SS...........',
+          '.....SSSSSS...S.S...',
+          '...SSSSSSSSSS.SSS...',
+          '.WSSSSSSSSSSSSSS....',
+          'SSSSSSSSSSSSSSSSSS..',
+          '.WWWWWWWWWWWWWWSS...',
+          '...SSSSSSSSSS.SSS...',
+          '.......SS.....S.S...',
+          '....................'
+        ])
+      },
+      {
+        name: 'Boquerón', rarity: 'Común', value: 12, desc: 'Cuerpo esbelto con franja azulada.',
+        sprite: makeSprite([
+          '....................',
+          '....................',
+          '....BBBBBBBBBB..B...',
+          '..BBBBBBBBBBBBBBB...',
+          '.WBBBBBBBBBBBBBB....',
+          'BBBBBBBBBBBBBBBBBB..',
+          '.SSSSSSSSSSSSSSSS...',
+          '...SSSSSSSSSSSSSS...',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Perca Dorada', rarity: 'Común', value: 14, desc: 'Aleta dorsal espinosa y tono ámbar.',
+        sprite: makeSprite([
+          '.......YY.YY........',
+          '.....YYYYYYYY.......',
+          '....YYYYCYYYY..Y.Y..',
+          '..YYYYYYYYYYYYYYYY..',
+          '.WYYYYCYYYYCYYYY....',
+          'YYYYYYYYYYYYYYYYYY..',
+          '.WCCCCCCCCCCCCCC....',
+          '...YYYYYYYYYYYYYY...',
+          '......Y....Y.Y......',
+          '....................'
+        ])
+      },
+      {
+        name: 'Caballa', rarity: 'Común', value: 15, desc: 'Rayas oscuras en el lomo para camuflarse.',
+        sprite: makeSprite([
+          '.......BB...........',
+          '.....BBBBBBB...B....',
+          '...BBDBDBDBDBDBBB...',
+          '.WBBBBBBBBBBBBBBB...',
+          'BBBBBBBBBBBBBBBBBB..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...SSSSSSS.SSSSSS...',
+          '.......SS...........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Mojarras', rarity: 'Común', value: 16, desc: 'Disco compacto y boca pequeña.',
+        sprite: makeSprite([
+          '.......LL...........',
+          '.....LLLLLL.........',
+          '...LLLLLLLLLL..L....',
+          '..LLLLLLLLLLLLLLL...',
+          '.WLLLLSLLLLLLLLLL...',
+          '..LLLLLLLLLLLLLLL...',
+          '...WWWWWWWWWWWWL....',
+          '.....LLLLLLL........',
+          '.......LL...........',
+          '....................'
+        ])
+      },
+      {
+        name: 'Arenque', rarity: 'Común', value: 17, desc: 'Muy común en cardúmenes costeros.',
+        sprite: makeSprite([
+          '......WW............',
+          '....WWWWWWW...W.....',
+          '..WWSSSSSSSSWWWS....',
+          '.WSSSSSSSSSSSSSS....',
+          'SSSSSSSSSSSSSSSSSS..',
+          '.WWWWWWWWWWWWWWSS...',
+          '...SSSSSSSSSSSSS....',
+          '.....WW...WW........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Chanquete', rarity: 'Común', value: 18, desc: 'Translúcido y diminuto, pero sabroso.',
+        sprite: makeSprite([
+          '....................',
+          '.....CC.............',
+          '...CCCCCCCC...C.....',
+          '.WCCCCCCCCCCCCCC....',
+          'CCCCCCCCCCCCCCCCCC..',
+          '.WWWWWWWWWWWWCCC....',
+          '....CCCCCCCCCC......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Lisa', rarity: 'Común', value: 20, desc: 'Cabeza ancha y lomo grisáceo.',
+        sprite: makeSprite([
+          '........LL..........',
+          '....LLLLLLLLLL..L...',
+          '..LLLLLLLLLLLLLLL...',
+          '.WLLLLLLLLLLLLLLL...',
+          'LLLLLLLLLLLLLLLLLL..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...SSSSSSSSSSSSS....',
+          '......LL..LL........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Jurel', rarity: 'Común', value: 21, desc: 'Línea lateral marcada y cola firme.',
+        sprite: makeSprite([
+          '.......TT...........',
+          '.....TTTTTTT..T.T...',
+          '...TTTTTTTTTTTTTT...',
+          '.WTTTTTTTTTTTTTTT...',
+          'TTTTTTTTTTTTTTTTTT..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...TTTTTTTT.T.T.....',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Boga', rarity: 'Común', value: 22, desc: 'Tranquila, de aletas verdes suaves.',
+        sprite: makeSprite([
+          '.......GG...........',
+          '.....GGGGGGG........',
+          '...GGGGGGGGGGG..G...',
+          '.WGGGGGGGGGGGGGGG...',
+          'GGGGGGGGGGGGGGGGGG..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...GGGGGGGGGGGG.....',
+          '......GG..GG........',
+          '....................',
+          '....................'
+        ])
+      },
+
+      // ---------------- NO COMÚN (10) ----------------
+      {
+        name: 'Besugo', rarity: 'No común', value: 28, desc: 'Escamas rosadas y mancha oscura tras la agalla.',
+        sprite: makeSprite([
+          '.......FF...........',
+          '.....FFFFFFF........',
+          '...FFFFFFFFFFF..F...',
+          '..FFFFFFFFFFFFFFF...',
+          '.WFFRFFFFFFFFFFFF...',
+          '..FFFFFFFFFFFFFFF...',
+          '...WWWWWWWWWWFFF....',
+          '.....FFFFFFF........',
+          '.......FF...........',
+          '....................'
+        ])
+      },
+      {
+        name: 'Lubina', rarity: 'No común', value: 31, desc: 'Cazadora plateada con lomo verdoso.',
+        sprite: makeSprite([
+          '.......GG...........',
+          '.....GGGGGGGG...G...',
+          '...GGGGGGGGGGGGGG...',
+          '.WGGGGGGGGGGGGGGG...',
+          'GGGGGGGGGGGGGGGGGG..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...SSSSSSSSSSSSS....',
+          '.....GG....GG.......',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Salmonete', rarity: 'No común', value: 34, desc: 'Rojo coral con bigotes sensoriales.',
+        sprite: makeSprite([
+          '......OO............',
+          '....OOOOOOOO..O.....',
+          '..OOOOOOOOOOOOOO....',
+          '.WOOOOOOOOOOOOOO....',
+          'OOOOOOOOOOOOOOOOOO..',
+          '.WYYYYYYYYYYYYOO....',
+          '..O.O.OOOOOOOO......',
+          '......OO............',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pargo', rarity: 'No común', value: 36, desc: 'Robusto y combativo al sentir el anzuelo.',
+        sprite: makeSprite([
+          '.......RR...........',
+          '.....RRRRRRRR.......',
+          '...RRRRRRRRRRRR..R..',
+          '..RRRRRRRRRRRRRRR...',
+          '.WRRRRRRRRRRRRRRR...',
+          '..RRRRROOOOOOOOO....',
+          '...RRRRRRRRRRRR.....',
+          '......RR..RR........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Róbalo', rarity: 'No común', value: 39, desc: 'Línea lateral negra muy definida.',
+        sprite: makeSprite([
+          '.......DD...........',
+          '.....DDDDDDDD...D...',
+          '...DDDDDDDDDDDDDD...',
+          '.WDDDDDDDDDDDDDDD...',
+          'DDDDDDDDDDDDDDDDDD..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...DDDDDDDDDDDD.....',
+          '.....DD...DD........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Corvina', rarity: 'No común', value: 42, desc: 'Brillo bronceado y aletas firmes.',
+        sprite: makeSprite([
+          '.......JJ...........',
+          '.....JJJJJJJJ...J...',
+          '...JJJJJJJJJJJJJJ...',
+          '.WJJJJJJJJJJJJJJJ...',
+          'JJJJJJJJJJJJJJJJJJ..',
+          '.WCCCCCCCCCCCCCC....',
+          '...JJJJJJJJJJJJ.....',
+          '.....JJ...JJ........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Dorada', rarity: 'No común', value: 45, desc: 'Franja dorada brillante entre los ojos.',
+        sprite: makeSprite([
+          '.......YY...........',
+          '.....YYYYYYYY...Y...',
+          '...YYYYYYYYYYYYYY...',
+          '.WYYYYYYYYYYYYYYY...',
+          'YYYYYYYYYYYYYYYYYY..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...YYYYYYYYYYYY.....',
+          '.....YY...YY........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Breca', rarity: 'No común', value: 48, desc: 'Tonos lavanda y aletas afiladas.',
+        sprite: makeSprite([
+          '.......PP...........',
+          '.....PPPPPPPP.......',
+          '...PPPPPPPPPPPP..P..',
+          '.WPPPPPPPPPPPPPPP...',
+          'PPPPPPPPPPPPPPPPPP..',
+          '.WSSSSSSSSSSSSSSS...',
+          '...PPPPPPPPPPP......',
+          '.....PP...PP........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Palometa', rarity: 'No común', value: 50, desc: 'Aletas largas en forma de hoz.',
+        sprite: makeSprite([
+          '.......SS...........',
+          '.....SSSSSSS........',
+          '...SSSSSSSSSSS..S...',
+          '.WSSSSSSSSSSSSSS.S..',
+          'SSSSSSSSSSSSSSSS..S.',
+          '.WSSSSSSSSSSSSSS....',
+          '...SSSSSSSSSSS......',
+          '.....SS...SS........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez Cangrejo', rarity: 'No común', value: 53, desc: 'Cuerpo inflado con manchas naranjas.',
+        sprite: makeSprite([
+          '......O.OO.O........',
+          '....OOOOOOOOOO......',
+          '...OORROOOORROO.....',
+          '.WOOOOOOOOOOOOOO....',
+          'OOOOOOOOOYYYYYOOO...',
+          '.WOOOOOOOOOOOOOO....',
+          '...OOOOOOOOOOOO.....',
+          '.....O.OOOO.O.......',
+          '....................',
+          '....................'
+        ])
+      },
+
+      // ---------------- RARO (10) ----------------
+      {
+        name: 'Pez Coral', rarity: 'Raro', value: 65, desc: 'Franjas blancas y naranjas de arrecife.',
+        sprite: makeSprite([
+          '......OO.OO.........',
+          '....OOOOOOOOOO......',
+          '..OOWWOOOWWOOOO.O...',
+          '.WOOWWOOOWWOOOOO....',
+          'OOWWOOOWWOOOOOOO..O.',
+          '.WOOWWOOOWWOOOOO....',
+          '..OOWWOOOWWOOOO.O...',
+          '....OOOOOOOOOO......',
+          '......OO.OO.........',
+          '....................'
+        ])
+      },
+      {
+        name: 'Anguila Esmeralda', rarity: 'Raro', value: 70, desc: 'Cuerpo serpenteante verde esmeralda.',
+        sprite: makeSprite([
+          '....................',
+          '....................',
+          '..GGGGGGGGGGGGGGGG..',
+          '.WGGGGGGGGGGGGGGGGG.',
+          'GGGGGGGGGGGGGGGGGGGG',
+          '.WTTTTTTTTTTTTTTTT..',
+          '..TTTTTTTT..TTTT....',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Globo Real', rarity: 'Raro', value: 75, desc: 'Púas doradas y vientre estriado.',
+        sprite: makeSprite([
+          '....Y..YYYY..Y......',
+          '...YYYYYYYYYYYY.....',
+          '..YYCCYYYYCCYYYY....',
+          '.WYYCCYYYYCCYYYY....',
+          'YYYYYYYYYYYYYYYYYY..',
+          '.WYYYYRRRRRRRYYY....',
+          '..YYYYYYYYYYYYYY....',
+          '...Y..YYYYYY..Y.....',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez Ballesta', rarity: 'Raro', value: 80, desc: 'Patrón geométrico y aleta dorsal firme.',
+        sprite: makeSprite([
+          '......DD.DD.........',
+          '....DDDDDDDDDD......',
+          '..DDYYDDDDYYDDDD.D..',
+          '.WDDDDDDDDDDDDDDD...',
+          'DDDDDDDDDDDDDDDDDD..',
+          '.WYYYYYYYYYYYYYY....',
+          '..DDDDDDDDDDDDDD....',
+          '....DDDD..DDDD......',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez Cirujano', rarity: 'Raro', value: 85, desc: 'Azul eléctrico con cola amarilla.',
+        sprite: makeSprite([
+          '......BBBBBB........',
+          '....BBBBBBBBBB......',
+          '..BBBBBBBBBBBB..YY..',
+          '.WBBBBBBBBBBBBYYYY..',
+          'BBBBBBBBBBBBBBYYYY..',
+          '.WBBBBBBBBBBBB..YY..',
+          '..BBBBBBBBBBBB......',
+          '....BBBBBBBB........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Raya Pintada', rarity: 'Raro', value: 90, desc: 'Alas anchas con lunares celestes.',
+        sprite: makeSprite([
+          '........BB..........',
+          '......BBBBBB........',
+          '....BBIIBBBBIIBB....',
+          '..BBBBBBBBBBBBBBBB..',
+          '.WBBBBIIBBBBIIBBBB..',
+          '...BBBBBBBBBBBBBB...',
+          '.....BBBB..BBBB.....',
+          '.......B....B.......',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Morena Verde', rarity: 'Raro', value: 95, desc: 'Acecha entre corales con fauces ágiles.',
+        sprite: makeSprite([
+          '....................',
+          '...GGGGGGGGGGGGGGG..',
+          '.WGGGGYYGGGGYYGGGGGG',
+          'GGGGGGGGGGGGGGGGGGGG',
+          '.WTTTTTTTTTTTTTTTT..',
+          '...TT..TT..TT.......',
+          '....................',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez León', rarity: 'Raro', value: 100, desc: 'Espinas rojas y blancas muy llamativas.',
+        sprite: makeSprite([
+          '..R.W.R.W.R.W.......',
+          '.RRRRRRRRRRRRRR.....',
+          'WWRRWWWRRWWWRRRR..R.',
+          'RRRRRRRRRRRRRRRRRR..',
+          '.WWRRWWWRRWWWRRRR.R.',
+          '..RRRRRRRRRRRRRR....',
+          '...R.W.R.W.R.W......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Atún Rojo', rarity: 'Raro', value: 106, desc: 'Musculoso y veloz en aguas abiertas.',
+        sprite: makeSprite([
+          '.......NN.YY........',
+          '.....NNNNNNNNNN.....',
+          '...NNNNNNNNNNNNN.Y..',
+          '.WNNNNNNNNNNNNNNYY..',
+          'NNNNNNNNNNNNNNNNYY..',
+          '.WSSSSSSSSSSSSSS.Y..',
+          '...NNNN.NNNN.NN.....',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez Linterna', rarity: 'Raro', value: 112, desc: 'Destellos violetas y puntos luminosos.',
+        sprite: makeSprite([
+          '.......MM...........',
+          '.....MMMMMMM........',
+          '...MMMMIIMMMMMM.I...',
+          '.WMMMMMMMMMMMMMM....',
+          'MMMMMMMMMMMMMMIIMM..',
+          '.WPPPPPPPPPPPPPP....',
+          '...MMMMMMMMMMMM.....',
+          '.....MM...MM........',
+          '....................',
+          '....................'
+        ])
+      },
+
+      // ---------------- ÉPICO (10) ----------------
+      {
+        name: 'Mantarraya Lunar', rarity: 'Épico', value: 160, desc: 'Planea con elegancia y manchas mágicas.',
+        sprite: makeSprite([
+          '........PP..........',
+          '.....PPPPPPPP.......',
+          '...PPPPIIPPPPPP.....',
+          '.WPPPPPPPPPPPPPP....',
+          'PPPPPPIIPPPPPPPPPP..',
+          '.WMMMMMMMMMMMMMM....',
+          '...PPPP..PPPP..P....',
+          '........P...........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez Espada Real', rarity: 'Épico', value: 175, desc: 'Largo pico afilado y aleta dorsal alta.',
+        sprite: makeSprite([
+          '........BB..........',
+          '......BBBBBB........',
+          '....BBBBBBBBBBB.....',
+          'BBBBBBBBBBBBBBBBBB..',
+          '..WSSSSSSSSSSSSSSS..',
+          '....BBBBBBBBBBBB....',
+          '......BB....BB......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Merlín Azul', rarity: 'Épico', value: 190, desc: 'Cuerpo azul zafiro con franjas celestes.',
+        sprite: makeSprite([
+          '.......NN...........',
+          '.....NNNNNNNNNN.....',
+          '...NNIINNIINNNNN....',
+          'NNNNNNNNNNNNNNNNBB..',
+          '..WSSSSSSSSSSSSSSS..',
+          '....NNNNNNNNNNNN....',
+          '......NN....NN......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Pez Luna Gigante', rarity: 'Épico', value: 205, desc: 'Silueta circular de gran envergadura.',
+        sprite: makeSprite([
+          '......SSSSSS........',
+          '....SSSSSSSSSS......',
+          '...SSSSSSSSSSSSS....',
+          '..WSSSSSSSSSSSSSS...',
+          '..SSSSSSSSSSSSSSSS..',
+          '..WSSSSSSSSSSSSSS...',
+          '...SSSSSSSSSSSSS....',
+          '....SSSSSSSSSS......',
+          '......SS..SS........',
+          '....................'
+        ])
+      },
+      {
+        name: 'Anguila Eléctrica', rarity: 'Épico', value: 220, desc: 'Descargas amarillas recorren su lomo.',
+        sprite: makeSprite([
+          '....................',
+          '...BBBBYYYYBBBBYY...',
+          '.WBBBBBBBBBBBBBBBBBB',
+          'BBBBYYBBBBYYBBBBBBBB',
+          '.WIIIIIIIIIIIIIIII..',
+          '...BB..YY..BB.......',
+          '....................',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Raya Águila', rarity: 'Épico', value: 235, desc: 'Alas largas y cola látigo.',
+        sprite: makeSprite([
+          '........DD..........',
+          '.....DDDDDDDD.......',
+          '...DDDDDDDDDDDD.....',
+          '.WDDDDIIIDDDDDDDD...',
+          'DDDDDDDDDDDDDDDDDD..',
+          '.WSSSSSSSSSSSSSSS...',
+          '....DD....DD....D...',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Rape Abisal', rarity: 'Épico', value: 250, desc: 'Señuelo luminoso en la frente.',
+        sprite: makeSprite([
+          '.....II.............',
+          '.....MM..MMMMMM.....',
+          '....MMMMMMMMMMMM....',
+          '..WMMMMMMMMMMMMMM...',
+          'MMMMMMMMMMMMMMMPPM..',
+          '.WMMMMMMMMMMMMMMM...',
+          '...MMMMMMMMMMMM.....',
+          '.....MM..MM.........',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Calamar Gigante', rarity: 'Épico', value: 265, desc: 'Manto carmesí y tentáculos rápidos.',
+        sprite: makeSprite([
+          '......RRRRRR........',
+          '....RRRRRRRRRR......',
+          '..WWRRRRRRRRRRRR....',
+          'RRRRRRRRRRRRRRRRPP..',
+          '..WWRRRRRRRRRRRRPP..',
+          '....RRRRRRRRRRR.PP..',
+          '......RR..RR..PP....',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Esturión Imperial', rarity: 'Épico', value: 280, desc: 'Placas óseas doradas de linaje antiguo.',
+        sprite: makeSprite([
+          '......YY..YY..YY....',
+          '....DDDDDDDDDDDDDD..',
+          '..WDDDDYYDDDDYYDDDDD',
+          'DDDDDDDDDDDDDDDDDDDD',
+          '..WCCCCCCCCCCCCCCC..',
+          '....DDDD..DDDD......',
+          '....................',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Dragón de Mar', rarity: 'Épico', value: 300, desc: 'Apéndices frondosos dignos de leyenda.',
+        sprite: makeSprite([
+          '....Y..O..Y..O......',
+          '...YYYYYYYYYYYY.....',
+          '..WYYOOYYYYOOYYY....',
+          'YYYYYYYYYYYYYYYYOO..',
+          '..WCCCCCCCCCCCCY....',
+          '....Y..O..Y..O......',
+          '....................',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+
+      // ---------------- LEGENDARIO (10) - SOLO ANIMALES PELIGROSOS REALES ----------------
+      {
+        name: 'Gran Tiburón Blanco', rarity: 'Legendario', value: 650, desc: 'Depredador ápice real. Extremadamente peligroso.',
+        sprite: makeSprite([
+          '........LL..........',
+          '......LLLLLL........',
+          '....LLLLLLLLLLL.....',
+          '..WLLLLLLLLLLLLLL...',
+          'LLLLLLLLLLLLLLLLLLL.',
+          '..WWWWWWWWWWWWWWWL..',
+          '....LLL...LLL.......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Tiburón Tigre', rarity: 'Legendario', value: 700, desc: 'Marcas oscuras y mordida devastadora.',
+        sprite: makeSprite([
+          '........DD..........',
+          '......DDDDDD........',
+          '....DDLDLDLDLDL.....',
+          '..WDDDDDDDDDDDDDD...',
+          'DDDDDDDDDDDDDDDDDDD.',
+          '..WWWWWWWWWWWWWWWD..',
+          '....DDD...DDD.......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Tiburón Toro', rarity: 'Legendario', value: 720, desc: 'Agresivo y de complexión maciza.',
+        sprite: makeSprite([
+          '........SS..........',
+          '......SSSSSS........',
+          '....SSSSSSSSSSS.....',
+          '..WSSSSSSSSSSSSSSS..',
+          'SSSSSSSSSSSSSSSSSSS.',
+          '..WWWWWWWWWWWWWWWS..',
+          '....SSS...SSS.......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Tiburón Martillo Gigante', rarity: 'Legendario', value: 780, desc: 'Cabeza en T con visión panorámica.',
+        sprite: makeSprite([
+          '..LLLLLL............',
+          '..LLLLLL....LL......',
+          '..LLLLLL..LLLLLL....',
+          '....WLLLLLLLLLLLLL..',
+          '......LLLLLLLLLLLLL.',
+          '........WWWWWWWWWWL.',
+          '..........LL...LL...',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Tiburón Mako', rarity: 'Legendario', value: 820, desc: 'El tiburón más rápido del océano.',
+        sprite: makeSprite([
+          '........BB..........',
+          '......BBBBBB........',
+          '....BBBBBBBBBBB.....',
+          '..WBBBBBBBBBBBBBB...',
+          'BBBBBBBBBBBBBBBBBBB.',
+          '..WWWWWWWWWWWWWWWB..',
+          '....BBB...BBB.......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Tiburón Duende', rarity: 'Legendario', value: 860, desc: 'Depredador abisal de hocico alargado.',
+        sprite: makeSprite([
+          '.......RR...........',
+          '.....RRRRRRR........',
+          '...RRRRRRRRRRRR.....',
+          'RRRRRRRRRRRRRRRRRR..',
+          '..WPPPPPPPPPPPPPP...',
+          '....RRR...RRR.......',
+          '....................',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Morsa del Pacífico', rarity: 'Legendario', value: 900, desc: 'Colmillos largos de marfil y masa colosal.',
+        sprite: makeSprite([
+          '......HHHHHH........',
+          '....HHHHHHHHHH......',
+          '..WWHHHHHHHHHHHH....',
+          'HHHHHHHHHHHHHHHHHH..',
+          '..HHWWWWWWWWWWWW....',
+          '....WW....WW........',
+          '......HH..HH........',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Morsa del Atlántico', rarity: 'Legendario', value: 940, desc: 'Territorial y poderosa en aguas heladas.',
+        sprite: makeSprite([
+          '......DDDDDD........',
+          '....DDDDDDDDDD......',
+          '..WWDDDDDDDDDDDD....',
+          'DDDDDDDDDDDDDDDDDD..',
+          '..DDSSSSSSSSSSSS....',
+          '....WW....WW........',
+          '......DD..DD........',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Orca', rarity: 'Legendario', value: 980, desc: 'Cazadora social temible de los mares.',
+        sprite: makeSprite([
+          '........KK..........',
+          '......KKKKKK........',
+          '....KKKKKKKKKKK.....',
+          '..WKKKKKKKKKKKKKKK..',
+          'KKKKKKWWKKKKKKKKKKK.',
+          '..WWWWWWWWWWWWWWWK..',
+          '....KKK...KKK.......',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      },
+      {
+        name: 'Morena Gigante', rarity: 'Legendario', value: 1050, desc: 'Mordida letal entre arrecifes profundos.',
+        sprite: makeSprite([
+          '....................',
+          '...RRRRRRRRRRRRRRR..',
+          '.WRRRYYRRRYYRRRYYRRR',
+          'RRRRRRRRRRRRRRRRRRRR',
+          '..WYYYYYYYYYYYYYYY..',
+          '....RR..RR..RR......',
+          '....................',
+          '....................',
+          '....................',
+          '....................'
+        ])
+      }
+    ];
+
+    const FISH_SPECIES = RAW_SPECIES.map((item, idx) => ({
+      ...item,
+      id: `${item.rarity.toLowerCase().replace(/\s+/g, '_')}_${idx + 1}`,
+      biteWindow: (RARITY_CONFIG.find((r) => r.name === item.rarity) || RARITY_CONFIG[0]).biteWindow,
+      bubbleColor: (RARITY_CONFIG.find((r) => r.name === item.rarity) || RARITY_CONFIG[0]).bubbleColor
+    }));
+
+    const RARITY_STYLES = {
+      'Común': { badge: 'bg-slate-600 text-slate-100', border: 'border-slate-400', text: 'text-slate-200', tabIdle: 'bg-slate-800 text-slate-200', tabActive: 'bg-slate-300 text-slate-950' },
+      'No común': { badge: 'bg-emerald-700 text-emerald-100', border: 'border-emerald-400', text: 'text-emerald-300', tabIdle: 'bg-emerald-950 text-emerald-200', tabActive: 'bg-emerald-400 text-slate-950' },
+      'Raro': { badge: 'bg-sky-700 text-sky-100', border: 'border-sky-400', text: 'text-sky-300', tabIdle: 'bg-sky-950 text-sky-200', tabActive: 'bg-sky-400 text-slate-950' },
+      'Épico': { badge: 'bg-purple-700 text-purple-100', border: 'border-purple-400', text: 'text-purple-300', tabIdle: 'bg-purple-950 text-purple-200', tabActive: 'bg-purple-400 text-slate-950' },
+      'Legendario': { badge: 'bg-amber-400 text-slate-950', border: 'border-amber-300', text: 'text-amber-300', tabIdle: 'bg-amber-950 text-amber-200', tabActive: 'bg-amber-400 text-slate-950' }
+    };
+
+    function drawPixelSprite(ctx, sprite, x, y, pixelSize, flipX = false, tint = null) {
+      const rows = sprite.length;
+      const cols = sprite[0].length;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const ch = sprite[r][c];
+          const color = PALETTE[ch];
+          if (!color) continue;
+          const drawCol = flipX ? (cols - 1 - c) : c;
+          ctx.fillStyle = tint || color;
+          ctx.fillRect(
+            Math.floor(x + drawCol * pixelSize),
+            Math.floor(y + r * pixelSize),
+            Math.ceil(pixelSize),
+            Math.ceil(pixelSize)
+          );
+        }
+      }
+    }
+
+    // =========================================================================
+    // 3. ESTADO DEL JUEGO Y PERSISTENCIA
+    // =========================================================================
+    const SAVE_KEY = 'pesca_pixel_2d_save_v2';
+
+    const state = {
+      vw: 480,
+      vh: 270,
+      waterY: 138,
+      time: 0,
+
+      boatX: 200,
+      boatSpeed: 108,
+      facing: 1,
+
+      fishingState: 'idle', // 'idle' | 'casting' | 'waiting' | 'biting' | 'reeling'
+      lineLength: 0,
+      bobberX: 0,
+      bobberY: 0,
+      waitTimer: 0,
+      biteTimer: 0,
+      pendingFish: null,
+      bubbleSpawnTimer: 0,
+
+      keys: { a: false, d: false },
+
+      coins: 0,
+      catches: 0,
+      discovered: {},
+      log: [],
+
+      bubbles: [],
+      splashes: [],
+      ambientFish: [],
+      clouds: [
+        { x: 24, y: 22, speed: 5.5, scale: 1 },
+        { x: 175, y: 36, speed: 3.8, scale: 1.2 },
+        { x: 340, y: 18, speed: 6.2, scale: 0.9 }
+      ],
+      seagulls: [
+        { x: 80, y: 34, speed: 22, phase: 0 },
+        { x: 290, y: 48, speed: 18, phase: 2.1 }
+      ],
+
+      modalOpen: false,
+      activeDexRarity: 'Común',
+      messageOverride: null,
+      messageTimer: 0
+    };
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (typeof data.coins === 'number') state.coins = data.coins;
+        if (typeof data.catches === 'number') state.catches = data.catches;
+        if (data.discovered && typeof data.discovered === 'object') state.discovered = data.discovered;
+        if (Array.isArray(data.log)) state.log = data.log.slice(0, 8);
+      } catch (err) {
+        // Ignorar errores de almacenamiento
+      }
+    }
+
+    function saveGame() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          coins: state.coins,
+          catches: state.catches,
+          discovered: state.discovered,
+          log: state.log
+        }));
+      } catch (err) {
+        // Ignorar errores
+      }
+    }
+
+    function initAmbientFish() {
+      state.ambientFish = [];
+      for (let i = 0; i < 10; i++) {
+        const sp = FISH_SPECIES[(i * 5) % FISH_SPECIES.length];
+        const dir = i % 2 === 0 ? 1 : -1;
+        state.ambientFish.push({
+          x: Math.random() * state.vw,
+          y: state.waterY + 18 + Math.random() * (state.vh - state.waterY - 40),
+          speed: (11 + Math.random() * 17) * dir,
+          dir,
+          sprite: sp.sprite,
+          rarity: sp.rarity
+        });
+      }
+    }
+
+    // =========================================================================
+    // 4. DOM Y RENDERIZADO
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const statusBanner = document.getElementById('status-banner');
+    const catchModal = document.getElementById('catch-modal');
+    const catchSpriteCanvas = document.getElementById('catch-sprite-canvas');
+    const catchSpriteCtx = catchSpriteCanvas.getContext('2d');
+    const dexDrawer = document.getElementById('dex-drawer');
+    const dexGrid = document.getElementById('dex-grid');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.imageSmoothingEnabled = false;
+    }
+
+    function setBanner(text, duration = 0) {
+      statusBanner.textContent = text;
+      if (duration > 0) {
+        state.messageOverride = text;
+        state.messageTimer = duration;
+      } else {
+        state.messageOverride = null;
+        state.messageTimer = 0;
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-coins').textContent = state.coins;
+      document.getElementById('hud-catches').textContent = state.catches;
+      document.getElementById('dex-catches').textContent = state.catches;
+      const foundCount = Object.keys(state.discovered).length;
+      document.getElementById('hud-dex').textContent = `${foundCount}/${FISH_SPECIES.length}`;
+
+      const logEl = document.getElementById('catch-log');
+      if (state.log.length === 0) {
+        logEl.innerHTML = '<span class="text-slate-500">Aún no has pescado nada.</span>';
+      } else {
+        logEl.innerHTML = state.log
+          .map((item) => {
+            const st = RARITY_STYLES[item.rarity] || RARITY_STYLES['Común'];
+            return `<span class="px-2 py-0.5 rounded bg-slate-800 border ${st.border} ${st.text}">${item.name} (+${item.value})</span>`;
+          })
+          .join('');
+      }
+    }
+
+    function renderDexTabs() {
+      const tabs = document.querySelectorAll('#dex-tabs .dex-tab');
+      tabs.forEach((btn) => {
+        const rarity = btn.dataset.rarity;
+        const st = RARITY_STYLES[rarity];
+        const isActive = state.activeDexRarity === rarity;
+        btn.className = `dex-tab pixel-btn px-2.5 py-1.5 rounded text-[9px] sm:text-[10px] cursor-pointer ${isActive ? st.tabActive : st.tabIdle}`;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+    }
+
+    function renderDex() {
+      renderDexTabs();
+      const rarity = state.activeDexRarity;
+      const cfg = RARITY_CONFIG.find((r) => r.name === rarity) || RARITY_CONFIG[0];
+      const st = RARITY_STYLES[rarity];
+      const list = FISH_SPECIES.filter((f) => f.rarity === rarity);
+      const unlockedInTab = list.filter((f) => Boolean(state.discovered[f.id])).length;
+      const normalizedPct = ((cfg.weight / RARITY_WEIGHT_SUM) * 100).toFixed(2);
+
+      document.getElementById('dex-rarity-info').innerHTML = `
+        <span class="${st.text}">RAREZA: <strong>${rarity.toUpperCase()}</strong> (${unlockedInTab}/${list.length})</span>
+        <span class="text-amber-300">PROB. INDICADA: ${cfg.weight}% · NORMALIZADA AL TIRAR: ${normalizedPct}% (${cfg.weight}/${RARITY_WEIGHT_SUM})</span>
+      `;
+
+      dexGrid.innerHTML = '';
+      list.forEach((fish) => {
+        const record = state.discovered[fish.id];
+        const unlocked = Boolean(record);
+
+        const card = document.createElement('div');
+        card.className = `bg-slate-900 rounded-lg p-2.5 border-2 ${unlocked ? st.border : 'border-slate-700'} flex flex-col items-center text-center`;
+
+        const miniCanvas = document.createElement('canvas');
+        miniCanvas.width = 88;
+        miniCanvas.height = 48;
+        miniCanvas.className = 'w-22 h-12 mb-1.5 bg-sky-950/90 rounded';
+        const mctx = miniCanvas.getContext('2d');
+        mctx.imageSmoothingEnabled = false;
+        drawPixelSprite(mctx, fish.sprite, 4, 4, 4, false, unlocked ? null : '#1e293b');
+
+        const badge = document.createElement('span');
+        badge.className = `text-[8px] px-1.5 py-0.5 rounded mb-1 ${st.badge}`;
+        badge.textContent = fish.rarity.toUpperCase();
+
+        const title = document.createElement('div');
+        title.className = `text-[9px] mb-1 ${unlocked ? 'text-white' : 'text-slate-500'}`;
+        title.textContent = unlocked ? fish.name : '???';
+
+        const meta = document.createElement('div');
+        meta.className = 'text-[8px] text-amber-300';
+        meta.textContent = unlocked ? `x${record.count} · ${fish.value}m` : `Valor: ${fish.value}m`;
+
+        card.appendChild(miniCanvas);
+        card.appendChild(badge);
+        card.appendChild(title);
+        card.appendChild(meta);
+        dexGrid.appendChild(card);
+      });
+    }
+
+    // =========================================================================
+    // 5. MECÁNICAS DE PESCA (A, D, S, M)
+    // =========================================================================
+    function pickWeightedFish() {
+      let r = Math.random() * RARITY_WEIGHT_SUM;
+      let chosenRarity = RARITY_CONFIG[0].name;
+      for (const cfg of RARITY_CONFIG) {
+        r -= cfg.weight;
+        if (r <= 0) {
+          chosenRarity = cfg.name;
+          break;
+        }
+      }
+      const pool = FISH_SPECIES.filter((f) => f.rarity === chosenRarity);
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function spawnSplash(x, y, count = 10, color = '#e0f2fe') {
+      for (let i = 0; i < count; i++) {
+        state.splashes.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 68,
+          vy: -25 - Math.random() * 55,
+          life: 0.35 + Math.random() * 0.25,
+          size: Math.random() < 0.5 ? 2 : 3,
+          color
+        });
+      }
+    }
+
+    function spawnBubble(x, y, color = '#bae6fd', size = 2) {
+      state.bubbles.push({
+        x: x + (Math.random() - 0.5) * 16,
+        y,
+        vy: -18 - Math.random() * 22,
+        wobblePhase: Math.random() * Math.PI * 2,
+        life: 0.9 + Math.random() * 0.7,
+        color,
+        size
+      });
+    }
+
+    function actionCast() {
+      if (state.modalOpen || !dexDrawer.classList.contains('hidden')) return;
+      if (state.fishingState !== 'idle') return;
+      state.keys.a = false;
+      state.keys.d = false;
+      state.fishingState = 'casting';
+      state.lineLength = 4;
+      state.pendingFish = null;
+      SoundFX.cast();
+      setBanner('¡Lanzando la caña! Espera las burbujas...');
+    }
+
+    function actionReel() {
+      if (state.modalOpen) {
+        closeCatchModal();
+        return;
+      }
+      if (!dexDrawer.classList.contains('hidden')) return;
+
+      if (state.fishingState === 'idle') {
+        setBanner('La caña ya está recogida. Pulsa [S] para tirar.');
+        return;
+      }
+
+      if (state.fishingState === 'biting' && state.pendingFish) {
+        const fish = state.pendingFish;
+        state.fishingState = 'idle';
+        state.lineLength = 0;
+        state.pendingFish = null;
+        spawnSplash(state.bobberX, state.waterY, 14, fish.bubbleColor);
+        SoundFX.catchFanfare(fish.rarity);
+        openCatchModal(fish);
+      } else {
+        state.fishingState = 'reeling';
+        state.pendingFish = null;
+        SoundFX.reelEmpty();
+        setBanner('Recogiste la caña sin peces. ¡Espera a que salgan burbujas!', 2.4);
+      }
+    }
+
+    function openCatchModal(fish) {
+      state.modalOpen = true;
+      const isNew = !state.discovered[fish.id];
+      const prev = state.discovered[fish.id] || { count: 0 };
+      state.discovered[fish.id] = { count: prev.count + 1 };
+
+      state.coins += fish.value;
+      state.catches += 1;
+      state.log.unshift({ name: fish.name, rarity: fish.rarity, value: fish.value });
+      state.log = state.log.slice(0, 8);
+
+      saveGame();
+      updateHUD();
+
+      const st = RARITY_STYLES[fish.rarity];
+      const rarityEl = document.getElementById('catch-rarity');
+      rarityEl.className = `inline-block px-3 py-1 rounded text-[10px] mb-3 uppercase ${st.badge}`;
+      rarityEl.textContent = fish.rarity;
+
+      document.getElementById('catch-card').className =
+        `animate-pop bg-slate-900 border-4 ${st.border} rounded-xl p-5 max-w-sm w-full text-center shadow-2xl`;
+
+      document.getElementById('catch-name').textContent = fish.name;
+      document.getElementById('catch-desc').textContent = fish.desc;
+      document.getElementById('catch-value').textContent = fish.value;
+      document.getElementById('catch-new-badge').classList.toggle('hidden', !isNew);
+
+      catchSpriteCtx.clearRect(0, 0, catchSpriteCanvas.width, catchSpriteCanvas.height);
+      catchSpriteCtx.imageSmoothingEnabled = false;
+      drawPixelSprite(catchSpriteCtx, fish.sprite, 8, 12, 5, false);
+
+      catchModal.classList.remove('hidden');
+    }
+
+    function closeCatchModal() {
+      catchModal.classList.add('hidden');
+      state.modalOpen = false;
+      setBanner('Usa [A]/[D] para moverte o [S] para volver a lanzar.');
+    }
+
+    // =========================================================================
+    // 6. BUCLE PRINCIPAL Y ARTE PIXELADO MEJORADO
+    // =========================================================================
+    function update(dt) {
+      state.time += dt;
+
+      if (state.messageTimer > 0) {
+        state.messageTimer -= dt;
+        if (state.messageTimer <= 0) state.messageOverride = null;
+      }
+
+      state.clouds.forEach((c) => {
+        c.x += c.speed * dt;
+        if (c.x > state.vw + 55) c.x = -60;
+      });
+
+      state.seagulls.forEach((g) => {
+        g.x += g.speed * dt;
+        if (g.x > state.vw + 30) g.x = -30;
+      });
+
+      state.ambientFish.forEach((f) => {
+        f.x += f.speed * dt;
+        if (f.dir > 0 && f.x > state.vw + 40) f.x = -40;
+        if (f.dir < 0 && f.x < -40) f.x = state.vw + 40;
+      });
+
+      if (!state.modalOpen && dexDrawer.classList.contains('hidden') && state.fishingState === 'idle') {
+        let move = 0;
+        if (state.keys.a) move -= 1;
+        if (state.keys.d) move += 1;
+        if (move !== 0) {
+          state.facing = move;
+          state.boatX += move * state.boatSpeed * dt;
+          state.boatX = Math.max(24, Math.min(state.vw - 112, state.boatX));
+        }
+      }
+
+      const tipX = state.facing === 1 ? state.boatX + 78 : state.boatX + 6;
+      const tipY = state.waterY - 50;
+
+      if (state.fishingState === 'casting') {
+        state.lineLength += 155 * dt;
+        state.bobberX = tipX + state.facing * Math.min(26, state.lineLength * 0.35);
+        state.bobberY = tipY + state.lineLength;
+        if (state.bobberY >= state.waterY + 6) {
+          state.bobberY = state.waterY + 6;
+          state.fishingState = 'waiting';
+          state.waitTimer = 1.5 + Math.random() * 3.2;
+          spawnSplash(state.bobberX, state.waterY, 10);
+          SoundFX.splash();
+          setBanner('Esperando a que pique un pez...');
+        }
+      } else if (state.fishingState === 'waiting') {
+        state.bobberX = tipX + state.facing * 26 + Math.sin(state.time * 3) * 1.5;
+        state.bobberY = state.waterY + 6 + Math.sin(state.time * 4) * 2;
+        state.waitTimer -= dt;
+
+        state.bubbleSpawnTimer -= dt;
+        if (state.bubbleSpawnTimer <= 0) {
+          state.bubbleSpawnTimer = 0.55 + Math.random() * 0.5;
+          if (Math.random() < 0.45) spawnBubble(state.bobberX, state.bobberY + 6, '#bae6fd', 2);
+        }
+
+        if (state.waitTimer <= 0) {
+          const fish = pickWeightedFish();
+          state.pendingFish = fish;
+          state.fishingState = 'biting';
+          state.biteTimer = fish.biteWindow;
+          SoundFX.biteAlert();
+          spawnSplash(state.bobberX, state.waterY, 12, fish.bubbleColor);
+          setBanner('¡BURBUJAS! ¡Algo pica! Pulsa [M] para recoger.');
+        }
+      } else if (state.fishingState === 'biting') {
+        const fish = state.pendingFish;
+        const bubbleColor = fish ? fish.bubbleColor : '#fef08a';
+        state.bobberX = tipX + state.facing * 26 + (Math.random() - 0.5) * 5;
+        state.bobberY = state.waterY + 10 + Math.sin(state.time * 18) * 3;
+        state.biteTimer -= dt;
+
+        state.bubbleSpawnTimer -= dt;
+        if (state.bubbleSpawnTimer <= 0) {
+          state.bubbleSpawnTimer = fish && fish.rarity === 'Legendario' ? 0.09 : 0.15;
+          spawnBubble(state.bobberX, state.bobberY + 4, bubbleColor, fish && fish.rarity !== 'Común' ? 3 : 2);
+          SoundFX.bubble();
+        }
+
+        if (state.biteTimer <= 0) {
+          state.fishingState = 'waiting';
+          state.pendingFish = null;
+          state.waitTimer = 1.4 + Math.random() * 2.4;
+          setBanner('¡El pez se soltó! Sigue atento a las burbujas...', 2.2);
+        }
+      } else if (state.fishingState === 'reeling') {
+        state.lineLength -= 225 * dt;
+        state.bobberY = tipY + Math.max(0, state.lineLength);
+        if (state.lineLength <= 0) {
+          state.lineLength = 0;
+          state.fishingState = 'idle';
+        }
+      }
+
+      for (let i = state.bubbles.length - 1; i >= 0; i--) {
+        const b = state.bubbles[i];
+        b.y += b.vy * dt;
+        b.x += Math.sin(state.time * 8 + b.wobblePhase) * 10 * dt;
+        b.life -= dt;
+        if (b.life <= 0 || b.y < state.waterY - 4) state.bubbles.splice(i, 1);
+      }
+
+      for (let i = state.splashes.length - 1; i >= 0; i--) {
+        const p = state.splashes[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 170 * dt;
+        p.life -= dt;
+        if (p.life <= 0) state.splashes.splice(i, 1);
+      }
+
+      if (!state.messageOverride && !state.modalOpen && dexDrawer.classList.contains('hidden')) {
+        if (state.fishingState === 'idle') {
+          statusBanner.textContent = 'Usa [A] y [D] para mover el barco. Pulsa [S] para lanzar la caña.';
+        } else if (state.fishingState === 'biting') {
+          statusBanner.textContent = '¡BURBUJAS! ¡Pez mordiendo! Pulsa [M] YA.';
+        }
+      }
+    }
+
+    function drawPixelCloud(x, y, scale) {
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(Math.floor(x), Math.floor(y + 4 * scale), Math.floor(34 * scale), Math.floor(8 * scale));
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(Math.floor(x + 2 * scale), Math.floor(y + 2 * scale), Math.floor(30 * scale), Math.floor(7 * scale));
+      ctx.fillRect(Math.floor(x + 8 * scale), Math.floor(y - 3 * scale), Math.floor(16 * scale), Math.floor(6 * scale));
+    }
+
+    function drawSeagull(g) {
+      const wing = Math.sin(state.time * 7 + g.phase) > 0 ? -2 : 2;
+      const x = Math.floor(g.x);
+      const y = Math.floor(g.y);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x, y, 2, 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(x - 4, y + wing, 4, 2);
+      ctx.fillRect(x + 2, y + wing, 4, 2);
+    }
+
+    function drawBoatAndFisherman() {
+      const bx = Math.floor(state.boatX);
+      const bobY = Math.floor(Math.sin(state.time * 2.6) * 2);
+      const by = state.waterY - 13 + bobY;
+
+      // Estela de espuma
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.fillRect(bx - 6, state.waterY + 3, 12, 3);
+      ctx.fillRect(bx + 78, state.waterY + 3, 12, 3);
+
+      // Casco de madera con contorno y remaches
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(bx + 2, by - 2, 80, 19);
+      ctx.fillStyle = '#9a3412';
+      ctx.fillRect(bx + 4, by, 76, 9);
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(bx + 10, by + 9, 64, 6);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(bx + 6, by + 2, 72, 2);
+      ctx.fillStyle = '#fde68a';
+      for (let rx = bx + 14; rx < bx + 70; rx += 12) {
+        ctx.fillRect(rx, by + 6, 2, 2);
+      }
+
+      // Pescador con bufanda y sombrero
+      const px = state.facing === 1 ? bx + 26 : bx + 44;
+      const py = by - 21;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(px - 5, py - 5, 18, 8);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(px - 4, py, 16, 3);
+      ctx.fillRect(px - 1, py - 4, 10, 4);
+
+      ctx.fillStyle = '#fed7aa';
+      ctx.fillRect(px, py + 3, 8, 7);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(state.facing === 1 ? px + 5 : px + 1, py + 5, 2, 2);
+
+      // Bufanda roja ondeando
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(px - 2, py + 9, 12, 2);
+      ctx.fillRect(state.facing === 1 ? px - 5 : px + 9, py + 10 + Math.floor(Math.sin(state.time * 6)), 4, 2);
+
+      // Chaleco azul
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(px - 1, py + 11, 10, 10);
+
+      // Caña de pescar
+      const handX = px + (state.facing === 1 ? 9 : 0);
+      const handY = py + 13;
+      const tipX = state.facing === 1 ? bx + 78 : bx + 6;
+      const tipY = state.waterY - 50 + bobY;
+
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(handX, handY);
+      ctx.quadraticCurveTo((handX + tipX) * 0.5, Math.min(handY, tipY) - 12, tipX, tipY);
+      ctx.stroke();
+
+      // Sedal, anzuelo y boya
+      if (state.fishingState !== 'idle') {
+        const currentBobY = state.bobberY + (state.fishingState === 'waiting' || state.fishingState === 'biting' ? bobY * 0.5 : 0);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(state.bobberX, currentBobY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(Math.floor(state.bobberX - 3), Math.floor(currentBobY - 3), 6, 4);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(Math.floor(state.bobberX - 3), Math.floor(currentBobY + 1), 6, 2);
+
+        if (state.fishingState === 'biting') {
+          const blink = Math.floor(state.time * 10) % 2 === 0;
+          ctx.fillStyle = blink ? '#facc15' : '#ef4444';
+          ctx.fillRect(Math.floor(state.bobberX - 2), Math.floor(currentBobY - 22), 4, 11);
+          ctx.fillRect(Math.floor(state.bobberX - 2), Math.floor(currentBobY - 9), 4, 3);
+        }
+      }
+    }
+
+    function render() {
+      ctx.save();
+      const scaleX = canvas.width / state.vw;
+      const scaleY = canvas.height / state.vh;
+      ctx.scale(scaleX, scaleY);
+      ctx.imageSmoothingEnabled = false;
+
+      // Cielo brillante pixelado
+      const skyBands = ['#38bdf8', '#0ea5e9', '#7dd3fc', '#bae6fd'];
+      const bandH = Math.ceil(state.waterY / skyBands.length);
+      skyBands.forEach((col, i) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(0, i * bandH, state.vw, bandH + 1);
+      });
+
+      // Sol
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(408, 20, 28, 28);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(413, 25, 18, 18);
+
+      state.clouds.forEach((c) => drawPixelCloud(c.x, c.y, c.scale));
+      state.seagulls.forEach(drawSeagull);
+
+      // Agua clara con capas
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, state.waterY, state.vw, state.vh - state.waterY);
+      ctx.fillStyle = '#0369a1';
+      ctx.fillRect(0, state.waterY + 34, state.vw, state.vh - state.waterY - 34);
+      ctx.fillStyle = '#075985';
+      ctx.fillRect(0, state.waterY + 78, state.vw, state.vh - state.waterY - 78);
+
+      // Peces decorativos de fondo
+      state.ambientFish.forEach((f) => {
+        const tint = f.rarity === 'Legendario' ? 'rgba(250, 204, 21, 0.35)' : 'rgba(15, 23, 42, 0.25)';
+        drawPixelSprite(ctx, f.sprite, f.x, f.y, 1.4, f.dir < 0, tint);
+      });
+
+      // Olas y espuma
+      for (let x = 0; x < state.vw; x += 16) {
+        const waveY = state.waterY + Math.sin(state.time * 3.2 + x * 0.12) * 2.5;
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(x, Math.floor(waveY), 10, 2);
+      }
+
+      drawBoatAndFisherman();
+
+      state.bubbles.forEach((b) => {
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(Math.floor(b.x), Math.floor(b.y), b.size, b.size);
+      });
+
+      state.splashes.forEach((p) => {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.floor(p.x), Math.floor(p.y), p.size, p.size);
+      });
+
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    // =========================================================================
+    // 7. CONTROLES (A, D, S, M + TÁCTIL/CLIC)
+    // =========================================================================
+    function setButtonActive(id, active) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('is-active', active);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'a' || e.key === 'ArrowLeft') {
+        state.keys.a = true;
+        setButtonActive('ctrl-a', true);
+      } else if (k === 'd' || e.key === 'ArrowRight') {
+        state.keys.d = true;
+        setButtonActive('ctrl-d', true);
+      } else if (k === 's' || e.key === 'ArrowDown') {
+        setButtonActive('ctrl-s', true);
+        actionCast();
+      } else if (k === 'm' || e.key === ' ' || e.key === 'Enter') {
+        setButtonActive('ctrl-m', true);
+        actionReel();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'a' || e.key === 'ArrowLeft') {
+        state.keys.a = false;
+        setButtonActive('ctrl-a', false);
+      } else if (k === 'd' || e.key === 'ArrowRight') {
+        state.keys.d = false;
+        setButtonActive('ctrl-d', false);
+      } else if (k === 's' || e.key === 'ArrowDown') {
+        setButtonActive('ctrl-s', false);
+      } else if (k === 'm' || e.key === ' ' || e.key === 'Enter') {
+        setButtonActive('ctrl-m', false);
+      }
+    });
+
+    const bindHold = (id, keyName) => {
+      const btn = document.getElementById(id);
+      const start = (ev) => { ev.preventDefault(); state.keys[keyName] = true; setButtonActive(id, true); };
+      const end = (ev) => { ev.preventDefault(); state.keys[keyName] = false; setButtonActive(id, false); };
+      btn.addEventListener('mousedown', start);
+      btn.addEventListener('touchstart', start, { passive: false });
+      window.addEventListener('mouseup', end);
+      btn.addEventListener('touchend', end);
+      btn.addEventListener('touchcancel', end);
+    };
+
+    bindHold('ctrl-a', 'a');
+    bindHold('ctrl-d', 'd');
+
+    document.getElementById('ctrl-s').addEventListener('click', actionCast);
+    document.getElementById('ctrl-m').addEventListener('click', actionReel);
+    document.getElementById('btn-close-catch').addEventListener('click', closeCatchModal);
+
+    document.getElementById('btn-toggle-dex').addEventListener('click', () => {
+      document.getElementById('dex-catches').textContent = state.catches;
+      renderDex();
+      dexDrawer.classList.remove('hidden');
+    });
+    document.querySelectorAll('#dex-tabs .dex-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeDexRarity = btn.dataset.rarity;
+        renderDex();
+      });
+    });
+    document.getElementById('btn-close-dex').addEventListener('click', () => {
+      dexDrawer.classList.add('hidden');
+    });
+
+    const soundBtn = document.getElementById('btn-toggle-sound');
+    soundBtn.addEventListener('click', () => {
+      const on = SoundFX.toggle();
+      soundBtn.textContent = `SFX: ${on ? 'ON' : 'OFF'}`;
+      soundBtn.className = `pixel-btn ${on ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-700 hover:bg-slate-600'} text-white px-3 py-2 rounded-lg text-[10px] sm:text-xs cursor-pointer`;
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    loadSave();
+    initAmbientFish();
+    updateHUD();
+    resizeCanvas();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
